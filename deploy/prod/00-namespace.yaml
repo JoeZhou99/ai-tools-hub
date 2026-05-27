@@ -1,0 +1,10 @@
+# Single namespace for everything in this stack. Keep platform pods, the
+# data layer (postgres, minio), and the ingress objects together — they
+# share secrets, RBAC, and one Feishu app credential, so splitting them
+# across namespaces would just add cross-namespace plumbing.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: aihub
+  labels:
+    app.kubernetes.io/part-of: ai-tools-hub

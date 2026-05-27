@@ -1,0 +1,65 @@
+# golangci-lint v2 configuration for ai-tools-hub.
+#
+# Pinned via Bazel — the version that runs locally and in CI is fetched
+# per-platform from MODULE.bazel http_archive (see _GOLANGCI_LINT_VERSION).
+#
+# Philosophy: warn on real bugs and obviously broken code, not on style.
+# `gofmt`/`goimports` cover layout, so we omit nitpicks like `lll`/`wsl`.
+#
+# Run:
+#   bazel run //tools/lint:go              # whole repo
+#   bazel run //tools/lint:go -- run ./cli/kai/...
+version: "2"
+
+run:
+  timeout: 3m
+  modules-download-mode: readonly
+
+linters:
+  default: none
+  enable:
+    # === core "is this code wrong?" set ===
+    - errcheck         # unchecked errors
+    - govet            # printf-style + nilness + shadow
+    - ineffassign      # ineffectual assignments
+    - staticcheck      # SA-class bug catchers (subsumes gosimple in v2)
+    - unused           # dead code
+    # === defensive ===
+    - misspell         # typo catcher (English)
+    - bodyclose        # unclosed http.Response.Body
+    - errorlint        # %w / errors.Is / errors.As correctness
+    - rowserrcheck     # database/sql Rows.Err() forgotten
+    - sqlclosecheck    # db/sql Rows/Stmt close
+    - copyloopvar      # Go 1.22+: catch leftover loop-var bugs
+  settings:
+    govet:
+      enable:
+        - shadow
+    misspell:
+      locale: US
+  exclusions:
+    # Generated Bazel files (BUILD.bazel) won't be linted, but generated Go
+    # under bazel-out will sometimes leak through; ignore vendor-y patterns.
+    paths:
+      - bazel-out
+      - bazel-bin
+      - bazel-testlogs
+      - bazel-ai-tools-hub
+      - node_modules
+      - .next
+      - dist
+      - tools/bazel-deps  # synthetic; gazelle owns its surface
+    rules:
+      - path: _test\.go
+        linters: [errcheck]   # tests deliberately ignore some errors
+      - path: cli/kai/internal/cli/  # cobra commands return errors as values
+        linters: [errcheck]
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/org/ai-tools-hub

@@ -1,0 +1,15 @@
+{
+  "name": "@ai-tools-hub/mcp-echo",
+  "version": "1.0.0",
+  "description": "Minimal stdio MCP server that echoes any message back. Used as the M1 e2e demo package.",
+  "type": "module",
+  "license": "Apache-2.0",
+  "private": true,
+  "main": "src/server.js",
+  "bin": {
+    "mcp-echo": "src/server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

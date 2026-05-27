@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# =============================================================================
+# tools/format.sh — placeholder
+#
+# This file is NOT runnable. M1+ replaces it with a real `format.sh` that runs:
+#   - bazel run //:buildifier_fix     (BUILD / .bzl)
+#   - gofmt + goimports               (Go)
+#   - prettier / biome                (TS / JSON / YAML / Markdown)
+#   - ruff format                     (Python)
+#   - taplo fmt                       (TOML)
+#
+# Once real:
+#   tools/format.sh           # format everything in-place
+#   tools/format.sh --check   # exit non-zero if anything is unformatted
+#   tools/format.sh --staged  # format only files staged in git
+# =============================================================================
+set -euo pipefail
+
+cat <<'EOF'
+This is a placeholder. The real tools/format.sh lands in M1.
+
+Until then, format manually:
+  - Bazel files:   buildifier -mode=fix $(find . -name BUILD.bazel -o -name '*.bzl' -o -name MODULE.bazel)
+  - Go:            gofmt -w . && goimports -w .
+  - TypeScript:    pnpm -r format
+  - Python:        ruff format .
+  - Markdown/YAML: prettier --write '**/*.{md,yml,yaml}'
+EOF

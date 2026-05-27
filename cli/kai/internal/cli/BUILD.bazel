@@ -1,0 +1,44 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "cli",
+    srcs = [
+        "auth.go",
+        "canon_sha.go",
+        "confirm.go",
+        "doctor.go",
+        "install.go",
+        "placeholder.go",
+        "publish.go",
+        "root.go",
+        "search.go",
+        "secret.go",
+        "subscribe.go",
+        "sync.go",
+        "upgrade.go",
+        "version.go",
+    ],
+    importpath = "github.com/org/ai-tools-hub/cli/kai/internal/cli",
+    visibility = ["//cli/kai:__subpackages__"],
+    deps = [
+        "//cli/kai/internal/client",
+        "//cli/kai/internal/config",
+        "//cli/kai/internal/ide",
+        "//cli/kai/internal/skill",
+        "//packages/go-common/manifest",
+        "@com_github_spf13_cobra//:cobra",
+    ],
+)
+
+go_test(
+    name = "cli_test",
+    srcs = [
+        "confirm_test.go",
+        "doctor_test.go",
+    ],
+    embed = [":cli"],
+    deps = [
+        "//cli/kai/internal/ide",
+        "//cli/kai/internal/skill",
+    ],
+)

@@ -1,0 +1,49 @@
+# Root BUILD file: gazelle target, lint aggregator, cross-cutting placeholders.
+#
+# `bazel run //:gazelle` keeps every services/* and cli/kai BUILD.bazel in sync
+# with each Go module's imports. We intentionally exclude services/portal-web
+# (Next.js) — it's built by `next build`, not Bazel, until M3 turns on
+# aspect_rules_ts.
+#
+# `bazel run //:lint` runs every language-specific linter (Go / TS / shell /
+# Bazel files). Each is also runnable individually via //tools/lint:*.
+
+load("@buildifier_prebuilt//:rules.bzl", "buildifier")
+load("@gazelle//:def.bzl", "gazelle")
+
+# gazelle:prefix github.com/org/ai-tools-hub
+# gazelle:exclude services/portal-web
+# gazelle:exclude bin
+# gazelle:exclude deploy
+# gazelle:exclude docs
+# gazelle:exclude examples
+# gazelle:exclude tools/bazel-deps
+# gazelle:exclude .cursor
+gazelle(
+    name = "gazelle",
+)
+
+# Buildifier (lint/fix BUILD files). Part of //:lint.
+buildifier(
+    name = "buildifier",
+)
+
+buildifier(
+    name = "buildifier_check",
+    mode = "check",
+)
+
+# .golangci.yml exposed as a label so //tools/lint:go can take it as data.
+filegroup(
+    name = "golangci_config",
+    srcs = [".golangci.yml"],
+    visibility = ["//visibility:public"],
+)
+
+# Top-level lint aggregator: an alias to the actual sh_binary in the
+# //tools/lint package. `bazel run //:lint` is the easy invocation.
+alias(
+    name = "lint",
+    actual = "//tools/lint:all",
+    visibility = ["//visibility:public"],
+)

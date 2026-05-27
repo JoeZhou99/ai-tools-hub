@@ -1,0 +1,9 @@
+{
+  "name": "hello-world",
+  "description": "Demo Agent Skill used by the M1 e2e test. Prints a greeting and shows the canonical SKILL.md frontmatter shape.",
+  "version": "1.0.0",
+  "skill": {
+    "entry": "SKILL.md",
+    "tags": ["demo", "greeting"]
+  }
+}

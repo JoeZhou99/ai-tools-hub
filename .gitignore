@@ -1,0 +1,66 @@
+# --- Bazel --------------------------------------------------------------------
+# Ignore bazel symlinks (bazel-bin, bazel-out, ...) but keep our checked-in
+# tools/bazel-deps aggregator module — see docs/adr/0002-monorepo-with-bazel.md.
+bazel-*
+!tools/bazel-deps/
+!tools/bazel-deps/**
+.bazelrc.user
+MODULE.bazel.lock
+
+# --- Go -----------------------------------------------------------------------
+*.test
+*.out
+/vendor/
+/dist/
+/build/
+
+# --- Node / TypeScript --------------------------------------------------------
+node_modules/
+.next/
+.turbo/
+*.tsbuildinfo
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# --- Python -------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+.venv*/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# --- IDE / OS -----------------------------------------------------------------
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+
+# --- Cursor -------------------------------------------------------------------
+.cursor/mcp.json.local
+.cursor/canvas-data/
+
+# --- Secrets / local env ------------------------------------------------------
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+
+# --- Local artifacts ----------------------------------------------------------
+coverage/
+*.log
+tmp/
+
+# --- CI build transient -------------------------------------------------------
+# GitLab CI copies one of Dockerfile.<service> to ./Dockerfile before invoking
+# the company build script (which only reads the root Dockerfile). Treat this
+# copy as a build-time artifact; the source-of-truth files are Dockerfile.<service>.
+/Dockerfile

@@ -1,0 +1,41 @@
+# =============================================================================
+# portal-api - multi-stage build
+# Built locally with:  docker build -t ai-tools-hub/portal-api:dev -f Dockerfile.portal-api .
+# Bazel-built (M2):    bazel run //services/portal-api:image_load
+# Build context must be the repo root because the COPY paths below reach
+# into packages/go-common/ alongside services/portal-api/.
+# =============================================================================
+
+FROM golang:1.24-alpine AS build
+
+WORKDIR /src
+
+# Bring in the workspace pieces this module needs. Build context is the repo
+# root; see the .dockerignore for excluded paths.
+COPY go.work go.work
+COPY packages/go-common/ packages/go-common/
+COPY services/portal-api/ services/portal-api/
+
+# Disable the workspace for module resolution inside the container — we only
+# build portal-api here, and the in-tree replace directive handles go-common.
+ENV GOWORK=off
+
+RUN cd services/portal-api && \
+    CGO_ENABLED=0 GOOS=linux go build \
+      -trimpath \
+      -ldflags="-s -w \
+        -X github.com/org/ai-tools-hub/packages/go-common/version.Version=${VERSION:-dev} \
+        -X github.com/org/ai-tools-hub/packages/go-common/version.Commit=${COMMIT:-unknown} \
+        -X github.com/org/ai-tools-hub/packages/go-common/version.BuildDate=${BUILD_DATE:-unknown}" \
+      -o /out/portal-api ./cmd/portal-api
+
+# -----------------------------------------------------------------------------
+FROM gcr.io/distroless/static-debian12:nonroot
+
+USER nonroot:nonroot
+
+COPY --from=build /out/portal-api /portal-api
+
+EXPOSE 8080
+
+ENTRYPOINT ["/portal-api"]

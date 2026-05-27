@@ -1,0 +1,141 @@
+"""Lint targets — single source of truth for `bazel run //tools/lint:*`.
+
+Languages covered today:
+  - Go        : `nogo` (compile-time vet) + golangci-lint (//tools/lint:go).
+  - TypeScript: biome via npm (//tools/lint:web).
+  - Shell     : shellcheck via http_archive (//tools/lint:sh).
+  - Bazel BUILD: buildifier_check (defined in //:buildifier_check).
+
+Aggregator: //:lint runs every target in this file.
+"""
+
+load("@rules_go//go:def.bzl", "nogo")
+
+# Flat per-(os,cpu) config_settings — Bazel forbids nested selects on
+# `alias.actual`, so we define one constraint per supported platform and
+# select on these instead.
+config_setting(
+    name = "darwin_arm64",
+    constraint_values = [
+        "@platforms//cpu:arm64",
+        "@platforms//os:macos",
+    ],
+)
+
+config_setting(
+    name = "darwin_x86_64",
+    constraint_values = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:macos",
+    ],
+)
+
+config_setting(
+    name = "linux_x86_64",
+    constraint_values = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:linux",
+    ],
+)
+
+config_setting(
+    name = "linux_aarch64",
+    constraint_values = [
+        "@platforms//cpu:arm64",
+        "@platforms//os:linux",
+    ],
+)
+
+# === Go: nogo (runs as part of every go_compile) ====================
+# rules_go's nogo runs go/analysis-style passes during compile actions.
+# Each pass is a regular Go library; we wire them up via deps[]. Adding
+# a pass here makes it block `bazel build` for any matched code.
+#
+# Keep this list ROUTINELY EXTENSIBLE: a small core that catches real
+# bugs. Style nits live in golangci-lint (//tools/lint:go), not here.
+nogo(
+    name = "nogo",
+    visibility = ["//visibility:public"],
+    deps = [
+        "@org_golang_x_tools//go/analysis/passes/printf",
+        "@org_golang_x_tools//go/analysis/passes/shadow",
+    ],
+)
+
+# === Go: golangci-lint =============================================
+# Per-platform pre-built tarball (see MODULE.bazel http_archive). This
+# avoids dragging golangci-lint's enormous transitive Go graph into
+# tools/bazel-deps. Same v2.5.0 binary runs locally and in CI.
+alias(
+    name = "golangci_lint_bin",
+    actual = select({
+        ":darwin_arm64": "@golangci_lint_darwin_arm64//:golangci-lint",
+        ":darwin_x86_64": "@golangci_lint_darwin_x86_64//:golangci-lint",
+        ":linux_aarch64": "@golangci_lint_linux_aarch64//:golangci-lint",
+        ":linux_x86_64": "@golangci_lint_linux_x86_64//:golangci-lint",
+    }),
+    visibility = ["//visibility:public"],
+)
+
+# Convention: `bazel run //tools/lint:go [-- run path/...]`
+# Without args, runs against the entire repo using //.golangci.yml.
+sh_binary(
+    name = "go",
+    srcs = ["lint_go.sh"],
+    data = [
+        ":golangci_lint_bin",
+        "//:golangci_config",
+    ],
+    env = {
+        "GOLANGCI_CONFIG": "$(rootpath //:golangci_config)",
+        "GOLANGCI_LINT": "$(rootpath :golangci_lint_bin)",
+    },
+    visibility = ["//visibility:public"],
+)
+
+# === TypeScript: biome ============================================
+# Biome is a single-binary formatter/linter installed under
+# services/portal-web/node_modules. We invoke it via npm exec to avoid
+# pulling pnpm/yarn into the build graph.
+#
+# This wrapper deliberately is NOT hermetic: the binary lives in
+# node_modules and is brought in by `npm install`. M3 will replace this
+# with rules_js + bazel-managed pnpm lockfile.
+sh_binary(
+    name = "web",
+    srcs = ["lint_web.sh"],
+    visibility = ["//visibility:public"],
+)
+
+# === Shell: shellcheck ============================================
+# Resolves to a per-platform tarball downloaded by MODULE.bazel.
+# `select` picks the right archive at analysis time.
+alias(
+    name = "shellcheck_bin",
+    actual = select({
+        ":darwin_arm64": "@shellcheck_darwin_arm64//:shellcheck",
+        ":darwin_x86_64": "@shellcheck_darwin_x86_64//:shellcheck",
+        ":linux_aarch64": "@shellcheck_linux_aarch64//:shellcheck",
+        ":linux_x86_64": "@shellcheck_linux_x86_64//:shellcheck",
+    }),
+    visibility = ["//visibility:public"],
+)
+
+sh_binary(
+    name = "sh",
+    srcs = ["lint_sh.sh"],
+    data = [":shellcheck_bin"],
+    env = {
+        "SHELLCHECK_BIN": "$(rootpath :shellcheck_bin)",
+    },
+    visibility = ["//visibility:public"],
+)
+
+# === Aggregator: //tools/lint:all =====================================
+# Runs every linter in this package + buildifier_check. //:lint is an
+# alias so contributors can `bazel run //:lint`.
+sh_binary(
+    name = "all",
+    srcs = ["lint_all.sh"],
+    visibility = ["//visibility:public"],
+)

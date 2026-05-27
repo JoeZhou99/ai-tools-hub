@@ -1,0 +1,86 @@
+# portal-web is the Next.js front-end. The ingress sends everything that
+# doesn't match the API/registry prefixes here. Two replicas so a rolling
+# upgrade is invisible to the user; Next.js standalone keeps the per-pod
+# memory footprint small.
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: portal-web
+  namespace: aihub
+spec:
+  selector:
+    app.kubernetes.io/name: portal-web
+  ports:
+    - name: http
+      port: 3000
+      targetPort: 3000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  # Name must match SERVICE_NAME in .gitlab-ci.yml so the company script's
+  # `kubectl set image deployment/$SERVICE_NAME ...` rolls the right thing.
+  name: aihub-portal-web
+  namespace: aihub
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: portal-web
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: portal-web
+    spec:
+      containers:
+        # Container name matches SERVICE_NAME; see 30-portal-api.yaml comment.
+        - name: aihub-portal-web
+          image: harbor.ksherpay.com/aihub-portal-web:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 3000
+              name: http
+          env:
+            - name: PORT
+              value: "3000"
+            - name: NODE_ENV
+              value: production
+            # PORTAL_API_URL is the in-cluster URL portal-web's Node
+            # process uses for two things:
+            #   - RSC server-side fetches (catalog, detail page)
+            #   - the /api/portal/* rewrite that the browser hits for
+            #     authed actions (subscribe, publish, etc.)
+            - name: PORTAL_API_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: aihub-config
+                  key: PORTAL_API_URL
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 3000
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 3000
+            initialDelaySeconds: 30
+            periodSeconds: 15
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]

@@ -1,0 +1,15 @@
+.git
+.github
+.idea
+.vscode
+**/node_modules
+**/.next
+**/dist
+**/build
+bin/
+docs/
+deploy/
+examples/
+services/publish-pipeline/
+*.md
+.claude/

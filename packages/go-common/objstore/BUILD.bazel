@@ -1,0 +1,12 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "objstore",
+    srcs = ["objstore.go"],
+    importpath = "github.com/org/ai-tools-hub/packages/go-common/objstore",
+    visibility = ["//visibility:public"],
+    deps = [
+        "@com_github_minio_minio_go_v7//:minio-go",
+        "@com_github_minio_minio_go_v7//pkg/credentials",
+    ],
+)

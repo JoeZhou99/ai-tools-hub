@@ -1,0 +1,106 @@
+# portal-api is the BFF — fronted by the ingress at /api/v1/, backed by
+# postgres + minio. Two replicas for HA; the schema migrations are idempotent
+# (CREATE IF NOT EXISTS / migrate.Up) so a rolling restart is safe.
+#
+# Image: the CI pipeline (.gitlab-ci.yml) updates this tag via `kubectl set
+# image deploy/portal-api portal-api=<registry>/aihub-portal-api:<sha>`.
+# The literal `:latest` here is only the bootstrap value — once CI runs
+# once, it's overwritten and never touched by reapplying this manifest
+# unless someone edits the tag back. Keep an image policy (imagePullPolicy
+# Always) so the rolling update actually pulls the new tag.
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: portal-api
+  namespace: aihub
+spec:
+  selector:
+    app.kubernetes.io/name: portal-api
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  # Name must match SERVICE_NAME in .gitlab-ci.yml — the company build
+  # script rolls the deployment via `kubectl set image deployment/$SERVICE_NAME`.
+  # The Service above keeps the shorter `portal-api` name so other pods
+  # can reach it at http://portal-api:8080 (DNS inside the namespace).
+  name: aihub-portal-api
+  namespace: aihub
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: portal-api
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: portal-api
+    spec:
+      containers:
+        # Container name matches SERVICE_NAME so the company build script's
+        # `kubectl set image deployment/$SERVICE_NAME $SERVICE_NAME=<img>`
+        # finds the right container. The image tag below is just bootstrap;
+        # CI overwrites it on the first successful pipeline run.
+        - name: aihub-portal-api
+          image: harbor.ksherpay.com/aihub-portal-api:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8080
+              name: http
+          env:
+            - name: PORT
+              value: "8080"
+            # Resolve DATABASE_URL ourselves rather than $(POSTGRES_PASSWORD)
+            # interpolation in the ConfigMap — k8s only does that for env
+            # values, not env-from. So we build the URL inline.
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: aihub-secrets
+                  key: POSTGRES_PASSWORD
+            - name: DATABASE_URL
+              value: "postgres://aihub:$(POSTGRES_PASSWORD)@postgres:5432/ai_tools_hub?sslmode=disable"
+          envFrom:
+            - configMapRef:
+                name: aihub-config
+                # Pull non-secret config (PORTAL_WEB_URL, MINIO_ENDPOINT,
+                # AUTH_MODE, …) in one go. DATABASE_URL is excluded above
+                # because we have to build it from the secret.
+            - secretRef:
+                name: aihub-secrets
+                # SESSION_SECRET, MINIO_ACCESS_KEY, MINIO_SECRET_KEY,
+                # FEISHU_APP_ID/SECRET/VERIFICATION_TOKEN/APPROVAL_CODE.
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            initialDelaySeconds: 15
+            periodSeconds: 15
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]

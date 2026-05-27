@@ -1,0 +1,15 @@
+load("@rules_go//go:def.bzl", "go_binary", "go_library")
+
+go_library(
+    name = "kai_lib",
+    srcs = ["main.go"],
+    importpath = "github.com/org/ai-tools-hub/cli/kai/cmd/kai",
+    visibility = ["//visibility:private"],
+    deps = ["//cli/kai/internal/cli"],
+)
+
+go_binary(
+    name = "kai",
+    embed = [":kai_lib"],
+    visibility = ["//visibility:public"],
+)

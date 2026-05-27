@@ -1,0 +1,149 @@
+# =============================================================================
+# Local development stack for ai-tools-hub. Brings up:
+#
+#   postgres  : 5432 — shared by portal-api / mcp-registry / skills-registry
+#   portal-api    : 8080
+#   mcp-registry  : 8081
+#   skills-registry: 8082
+#
+# Run from the repo root:
+#   docker compose -f deploy/local/docker-compose.yml up -d --build
+#
+# Tear down:
+#   docker compose -f deploy/local/docker-compose.yml down -v
+#
+# Auth in this stack defaults to AUTH_MODE=feishu — `kai login` (no
+# --dev-email) opens the production Feishu OAuth flow via portal-web at
+# http://localhost:3000/cli/authorize. To run unattended (CI, smoke tests)
+# override with `AUTH_MODE=dev docker compose ... up -d` and use:
+#   kai login --dev-email alice@example.com --dev-name "Alice"
+# portal-web is NOT in compose (no Dockerfile yet); start it on the host:
+#   cd services/portal-web && PORTAL_API_URL=http://localhost:8080 npm run dev
+# =============================================================================
+
+name: ai-tools-hub
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ai_tools_hub
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    # No host port mapping: services in this compose talk to postgres over
+    # the internal docker network. For host-side psql access use:
+    #   docker compose -f deploy/local/docker-compose.yml exec postgres \
+    #     psql -U postgres -d ai_tools_hub
+    # This avoids colliding with other 5432-binding services on the dev
+    # machine (e.g. an unrelated `deploy-postgres-1` from a sibling project).
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Migrations & seed are embedded into portal-api via go:embed and applied
+      # on startup. We don't pre-load anything here so the schema is owned by
+      # exactly one binary across all environments (local, staging, prod).
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ai_tools_hub"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  portal-api:
+    build:
+      context: ../..
+      dockerfile: Dockerfile.portal-api
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/ai_tools_hub?sslmode=disable
+      # Object storage: Tencent Cloud COS (S3-compatible).
+      # Secrets come from the .env file alongside this compose file.
+      MINIO_ENDPOINT: cos.ap-guangzhou.myqcloud.com
+      MINIO_PUBLIC_ENDPOINT: cos.ap-guangzhou.myqcloud.com
+      MINIO_ACCESS_KEY: ${COS_SECRET_ID}
+      MINIO_SECRET_KEY: ${COS_SECRET_KEY}
+      MINIO_BUCKET: ${COS_BUCKET:-frontend-test-1253263065}
+      MINIO_USE_SSL: "true"
+      MINIO_REGION: ap-guangzhou
+      SESSION_SECRET: dev-secret-please-rotate-in-production-stack
+      # AUTH_MODE=feishu lights up the production sign-in path: device-code
+      # flow + browser redirect to open.feishu.cn. The CLI's `kai login`
+      # (no --dev-email) and portal-web's "Sign in with Feishu" both rely
+      # on this. Use AUTH_MODE=dev when you need unattended CI runs.
+      AUTH_MODE: ${AUTH_MODE:-feishu}
+      # Feishu approval gating (pull-only flow, ADR/migration 0007).
+      # Defaults to true because you'll always run this stack against the
+      # real tenant + the manually-created approval template — local dev
+      # mirrors prod. Override to false (or skip the approval template
+      # altogether by leaving FEISHU_APP_ID empty) for unattended CI runs.
+      FEISHU_APPROVAL_ENABLED: ${FEISHU_APPROVAL_ENABLED:-true}
+      SEED_ON_START: "true"
+      LOG_LEVEL: info
+      PORT: "8080"
+      # Feishu integration (optional). FEISHU_APP_ID enables both the publish
+      # approval flow and the OAuth login route at /api/v1/auth/feishu/login.
+      # Set these via a `.env` file alongside this compose file or via the
+      # shell environment — never commit real secrets.
+      FEISHU_APP_ID: ${FEISHU_APP_ID:-}
+      FEISHU_APP_SECRET: ${FEISHU_APP_SECRET:-}
+      FEISHU_VERIFICATION_TOKEN: ${FEISHU_VERIFICATION_TOKEN:-}
+      # Approval template ID. When set, portal-api uses this code instead of
+      # calling Feishu CreateApprovalDefinition on startup. Get it from the
+      # admin URL: /approval/admin/createApproval?...&definitionCode=<this>.
+      # The form's widget IDs MUST match what buildApprovalForm sends:
+      # kind, namespace, name, version, publisher, description.
+      FEISHU_APPROVAL_CODE: ${FEISHU_APPROVAL_CODE:-}
+      # OAuth redirect URI registered on open.feishu.cn. Must use a host the
+      # browser can reach; portal-web's /api/portal/* rewrite forwards to
+      # portal-api so the registered URI sits behind portal-web's origin.
+      FEISHU_REDIRECT_URI: ${FEISHU_REDIRECT_URI:-http://localhost:3000/api/portal/auth/feishu/callback}
+      # Origin to bounce the browser to after the OAuth exchange completes.
+      PORTAL_WEB_URL: ${PORTAL_WEB_URL:-http://localhost:3000}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    # No container-level healthcheck: the distroless base ships nothing we
+    # could shell out to. mcp-registry doesn't depend on portal-api's
+    # readiness, so this is fine for local dev. M2 adds a `portal-api
+    # health-check` subcommand and re-enables it.
+
+  mcp-registry:
+    build:
+      context: ../..
+      dockerfile: Dockerfile.mcp-registry
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/ai_tools_hub?sslmode=disable
+      SESSION_SECRET: dev-secret-please-rotate-in-production-stack
+      LOG_LEVEL: info
+      PORT: "8080"
+      CORS_ALLOW_ORIGINS: "*"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "8081:8080"
+
+  skills-registry:
+    build:
+      context: ../..
+      dockerfile: Dockerfile.skills-registry
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/ai_tools_hub?sslmode=disable
+      MINIO_ENDPOINT: cos.ap-guangzhou.myqcloud.com
+      MINIO_PUBLIC_ENDPOINT: cos.ap-guangzhou.myqcloud.com
+      MINIO_ACCESS_KEY: ${COS_SECRET_ID}
+      MINIO_SECRET_KEY: ${COS_SECRET_KEY}
+      MINIO_BUCKET: ${COS_BUCKET:-frontend-test-1253263065}
+      MINIO_USE_SSL: "true"
+      MINIO_REGION: ap-guangzhou
+      SESSION_SECRET: dev-secret-please-rotate-in-production-stack
+      LOG_LEVEL: info
+      PORT: "8080"
+      CORS_ALLOW_ORIGINS: "*"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "8082:8080"
+
+volumes:
+  pgdata:

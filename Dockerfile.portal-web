@@ -1,0 +1,67 @@
+# =============================================================================
+# portal-web - Next.js 15 standalone build
+#
+# Build context = repo root. Build locally with:
+#   docker build -t ai-tools-hub/portal-web:dev -f Dockerfile.portal-web .
+#
+# Runtime env:
+#   PORTAL_API_URL  in-cluster URL of portal-api, e.g. http://portal-api:8080
+#                   (used by both RSC server-side fetches and the Next.js
+#                   rewrite that proxies browser /api/portal/* calls).
+#   PORT            HTTP port (defaults to 3000)
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# Stage 1: install deps + build. We do `npm ci` against the lockfile so the
+# build is reproducible; standalone output is enabled in next.config.mjs.
+# -----------------------------------------------------------------------------
+FROM node:20-alpine AS build
+
+WORKDIR /src
+
+# Copy just the package manifests first so docker layer caching keeps the
+# (heavy) npm install separate from source changes.
+COPY services/portal-web/package.json services/portal-web/package-lock.json* services/portal-web/
+RUN cd services/portal-web && npm ci --no-audit --no-fund
+
+# Now copy the source. .dockerignore drops .next/, node_modules/, and the
+# Go services from the build context.
+COPY services/portal-web/ services/portal-web/
+
+ENV NEXT_TELEMETRY_DISABLED=1 \
+    NODE_ENV=production
+
+RUN cd services/portal-web && npm run build
+
+# -----------------------------------------------------------------------------
+# Stage 2: minimal runtime. The standalone build emits .next/standalone/
+# (server.js + traced deps) and .next/static/. Public assets are static
+# images served from /public. Together these are everything the runtime
+# needs — no devDependencies, no source files.
+# -----------------------------------------------------------------------------
+FROM node:20-alpine AS runtime
+
+WORKDIR /app
+
+# Run as non-root. node:alpine ships a `node` user (uid 1000).
+RUN addgroup -S app && adduser -S app -G app
+
+# .next/standalone/ already contains a top-level server.js and the slimmed
+# node_modules. We layer .next/static and public/ on top because next's
+# standalone tracer doesn't copy them.
+COPY --from=build --chown=app:app /src/services/portal-web/.next/standalone/ ./
+COPY --from=build --chown=app:app /src/services/portal-web/.next/static ./services/portal-web/.next/static
+COPY --from=build --chown=app:app /src/services/portal-web/public ./services/portal-web/public
+
+USER app
+
+ENV NODE_ENV=production \
+    NEXT_TELEMETRY_DISABLED=1 \
+    PORT=3000 \
+    HOSTNAME=0.0.0.0
+
+EXPOSE 3000
+
+# server.js sits in the workspace-relative path because we copied .next/
+# standalone with its monorepo-derived layout intact.
+CMD ["node", "services/portal-web/server.js"]

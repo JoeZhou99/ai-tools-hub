@@ -1,0 +1,85 @@
+# skills-registry — Agent Skills v1 read API + JWT-gated publish, compatible
+# with agentskills.io. Fronted by the ingress at /skills/v1/ + /.well-known.
+# Needs MinIO creds: it serves archive downloads via 302 to presigned URLs.
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: skills-registry
+  namespace: aihub
+spec:
+  selector:
+    app.kubernetes.io/name: skills-registry
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  # Matches SERVICE_NAME in .gitlab-ci.yml — see 30-portal-api.yaml comment.
+  name: aihub-skills-registry
+  namespace: aihub
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: skills-registry
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: skills-registry
+    spec:
+      containers:
+        # Container name matches SERVICE_NAME; see 30-portal-api.yaml comment.
+        - name: aihub-skills-registry
+          image: harbor.ksherpay.com/aihub-skills-registry:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8080
+              name: http
+          env:
+            - name: PORT
+              value: "8080"
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: aihub-secrets
+                  key: POSTGRES_PASSWORD
+            - name: DATABASE_URL
+              value: "postgres://aihub:$(POSTGRES_PASSWORD)@postgres:5432/ai_tools_hub?sslmode=disable"
+          envFrom:
+            - configMapRef:
+                name: aihub-config
+            - secretRef:
+                name: aihub-secrets
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            initialDelaySeconds: 15
+            periodSeconds: 15
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]

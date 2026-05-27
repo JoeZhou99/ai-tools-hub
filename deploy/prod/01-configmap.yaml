@@ -1,0 +1,46 @@
+# Non-secret runtime configuration. Edit values here for new envs (test /
+# uat / prod) by maintaining one file per env outside this repo, or by
+# layering kustomize patches. Secrets live in 02-secret.example.yaml —
+# never put real values there either; create the secret out-of-band via
+# `kubectl create secret generic ...` and reference its name here.
+#
+# The public origin lands here (not in a secret) so deployments can read
+# it for OAuth callback URLs, CORS allowlists, etc.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: aihub-config
+  namespace: aihub
+data:
+  # Public origin — the URL users hit in a browser, and the URL the kai
+  # CLI dials. Single host, frontend on /, API on /api/v1, mcp-registry on
+  # /v0, skills-registry on /skills/v1 (see 40-ingress.yaml).
+  PORTAL_WEB_URL: "https://kaihub.ksherpay.com"
+  FEISHU_REDIRECT_URI: "https://kaihub.ksherpay.com/api/portal/auth/feishu/callback"
+
+  # Cluster-internal DNS. Service names resolve via kube-dns within the
+  # aihub namespace; no need to spell out the full FQDN.
+  PORTAL_API_URL: "http://portal-api:8080"
+  DATABASE_URL: "postgres://aihub:$(POSTGRES_PASSWORD)@postgres:5432/ai_tools_hub?sslmode=disable"
+  MINIO_ENDPOINT: "minio:9000"
+  # Browser-reachable MinIO URL for presigned PUT/GET. With the ingress
+  # routing in 40-ingress.yaml we expose MinIO under /storage/, which lets
+  # us keep a single public hostname and a single TLS cert.
+  MINIO_PUBLIC_ENDPOINT: "kaihub.ksherpay.com/storage"
+  MINIO_BUCKET: "ai-tools-hub"
+  MINIO_USE_SSL: "true"
+
+  # Auth + observability knobs. AUTH_MODE=feishu enables the OAuth flow;
+  # AUTH_MODE=dev is for unattended smoke tests only.
+  AUTH_MODE: "feishu"
+  FEISHU_APPROVAL_ENABLED: "true"
+  LOG_LEVEL: "info"
+
+  # Skip seeding the demo packages in prod. (The compose stack defaults
+  # to true so local dev gets a populated catalog out of the box.)
+  SEED_ON_START: "false"
+
+  # CORS. mcp-registry / skills-registry are reachable from the CLI
+  # directly, so they need to accept calls from any origin (the CLI is
+  # not browser-bound, but echo's middleware still enforces this header).
+  CORS_ALLOW_ORIGINS: "https://kaihub.ksherpay.com"

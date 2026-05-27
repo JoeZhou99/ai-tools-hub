@@ -1,0 +1,11 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "config",
+    srcs = [
+        "config.go",
+        "secrets.go",
+    ],
+    importpath = "github.com/org/ai-tools-hub/cli/kai/internal/config",
+    visibility = ["//cli/kai:__subpackages__"],
+)

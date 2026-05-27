@@ -1,0 +1,10 @@
+{
+  "name": "echo",
+  "description": "Minimal echo MCP server used as the M1 e2e demo. Exposes a single `echo` tool that returns its input verbatim.",
+  "version": "1.0.1",
+  "runtime": {
+    "type": "stdio",
+    "command": "docker",
+    "args": ["run", "--rm", "-i", "ai-tools-hub/mcp-echo:1.0.1"]
+  }
+}

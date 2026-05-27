@@ -1,0 +1,8 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "logging",
+    srcs = ["logger.go"],
+    importpath = "github.com/org/ai-tools-hub/packages/go-common/logging",
+    visibility = ["//visibility:public"],
+)

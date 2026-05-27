@@ -1,0 +1,15 @@
+FROM golang:1.24-alpine AS build
+WORKDIR /src
+COPY go.work go.work
+COPY packages/go-common/ packages/go-common/
+COPY services/mcp-registry/ services/mcp-registry/
+ENV GOWORK=off
+RUN cd services/mcp-registry && \
+    CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" \
+      -o /out/mcp-registry ./cmd/mcp-registry
+
+FROM gcr.io/distroless/static-debian12:nonroot
+USER nonroot:nonroot
+COPY --from=build /out/mcp-registry /mcp-registry
+EXPOSE 8080
+ENTRYPOINT ["/mcp-registry"]

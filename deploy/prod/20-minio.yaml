@@ -1,0 +1,109 @@
+# MinIO as a single-replica object store. Same trade-off as postgres: one
+# replica is fine for our load (artifact uploads on `kai publish`, mostly
+# read on install), and the PVC keeps the data across pod restarts and
+# image upgrades.
+#
+# When you outgrow this:
+#   - point at S3 / OSS / OBS by changing MINIO_ENDPOINT + credentials;
+#     MinIO speaks the same S3 API so the service code doesn't change.
+#   - or switch to MinIO Operator (DistributedMinIO) for parallel
+#     erasure-coded replicas.
+#
+# Browser access for presigned URLs goes through the ingress at
+# /storage/<bucket>/<key>. portal-api emits presigned URLs against
+# MINIO_PUBLIC_ENDPOINT (set in 01-configmap.yaml) which routes through
+# the same TLS cert as the app.
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: minio
+  namespace: aihub
+spec:
+  selector:
+    app.kubernetes.io/name: minio
+  ports:
+    - name: api
+      port: 9000
+      targetPort: 9000
+    - name: console
+      port: 9001
+      targetPort: 9001
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: minio
+  namespace: aihub
+spec:
+  serviceName: minio
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: minio
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: minio
+    spec:
+      containers:
+        - name: minio
+          image: minio/minio:RELEASE.2024-12-13T22-19-12Z
+          args:
+            - server
+            - /data
+            - --console-address
+            - ":9001"
+          ports:
+            - containerPort: 9000
+              name: api
+            - containerPort: 9001
+              name: console
+          env:
+            - name: MINIO_ROOT_USER
+              valueFrom:
+                secretKeyRef:
+                  name: aihub-secrets
+                  key: MINIO_ROOT_USER
+            - name: MINIO_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: aihub-secrets
+                  key: MINIO_ROOT_PASSWORD
+            # Tell MinIO the public URL — without this, presigned URLs are
+            # signed against the in-cluster hostname and the browser's
+            # signature check rejects them.
+            - name: MINIO_SERVER_URL
+              value: "https://kaihub.ksherpay.com/storage"
+            - name: MINIO_BROWSER_REDIRECT_URL
+              value: "https://kaihub.ksherpay.com/storage/console"
+          volumeMounts:
+            - name: data
+              mountPath: /data
+          readinessProbe:
+            httpGet:
+              path: /minio/health/ready
+              port: 9000
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /minio/health/live
+              port: 9000
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 1Gi
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        # storageClassName: gp3
+        resources:
+          requests:
+            storage: 50Gi

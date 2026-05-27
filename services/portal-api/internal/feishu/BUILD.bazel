@@ -1,0 +1,19 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "feishu",
+    srcs = [
+        "client.go",
+        "fieldmap.go",
+        "oauth.go",
+        "webhook.go",
+    ],
+    importpath = "github.com/org/ai-tools-hub/services/portal-api/internal/feishu",
+    visibility = ["//services/portal-api:__subpackages__"],
+)
+
+go_test(
+    name = "feishu_test",
+    srcs = ["fieldmap_test.go"],
+    embed = [":feishu"],
+)

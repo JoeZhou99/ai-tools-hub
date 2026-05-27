@@ -1,0 +1,15 @@
+# shellcheck repo defaults — applied to every script unless overridden.
+# https://www.shellcheck.net/wiki/Directive
+
+# We use bash unless a shebang says otherwise. Avoid POSIX-only nags for
+# scripts that explicitly opt into bash.
+shell=bash
+
+# Severity floor: ignore "info" (mostly stylistic).
+severity=warning
+
+# Allow `set -e` + commands that may fail (we frequently use `cmd || true`).
+disable=SC2310
+
+# Allow sourcing other files we don't statically analyze.
+external-sources=true

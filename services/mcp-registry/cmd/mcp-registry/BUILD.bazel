@@ -1,0 +1,21 @@
+load("@rules_go//go:def.bzl", "go_binary", "go_library")
+
+go_library(
+    name = "mcp-registry_lib",
+    srcs = ["main.go"],
+    importpath = "github.com/org/ai-tools-hub/services/mcp-registry/cmd/mcp-registry",
+    visibility = ["//visibility:private"],
+    deps = [
+        "//packages/go-common/logging",
+        "//packages/go-common/version",
+        "@com_github_jackc_pgx_v5//pgxpool",
+        "@com_github_labstack_echo_v4//:echo",
+        "@com_github_labstack_echo_v4//middleware",
+    ],
+)
+
+go_binary(
+    name = "mcp-registry",
+    embed = [":mcp-registry_lib"],
+    visibility = ["//visibility:public"],
+)

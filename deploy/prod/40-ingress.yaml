@@ -1,0 +1,95 @@
+# Single Ingress for the whole stack — one hostname, one TLS cert, route
+# by path prefix to the appropriate service. Annotations target the
+# nginx-ingress controller; if your cluster uses a different controller
+# (traefik, ALB, GCE) swap the annotations.
+#
+# Path → service map (precedence top-to-bottom):
+#   /api/v1/         portal-api      (BFF; CLI hits here directly too)
+#   /v0/             mcp-registry    (MCP Registry v0.1 spec)
+#   /.well-known/mcp-registry        → mcp-registry
+#   /skills/v1/      skills-registry (Agent Skills compat)
+#   /.well-known/skills-registry     → skills-registry
+#   /storage/        minio:9000      (presigned-URL bucket access)
+#   /                portal-web      (catch-all; serves the SPA)
+#
+# TLS: we rely on cert-manager + a cluster-issued ClusterIssuer
+# (letsencrypt-prod or your internal CA) to provision the cert. Drop the
+# tls block if you terminate TLS at an external LB and let the LB forward
+# HTTP to the ingress.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: aihub
+  namespace: aihub
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: "256m"
+    # Skill / MCP publish uploads through the API run up to a few hundred
+    # MB; 256m gives headroom without inviting abuse.
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "120"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "120"
+    # Strip the /storage/ prefix before forwarding to MinIO so the bucket
+    # paths come through as /<bucket>/<key>, matching what presigned URLs
+    # sign against.
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts:
+        - kaihub.ksherpay.com
+      secretName: aihub-tls
+  rules:
+    - host: kaihub.ksherpay.com
+      http:
+        paths:
+          - path: /api/v1
+            pathType: Prefix
+            backend:
+              service:
+                name: portal-api
+                port:
+                  number: 8080
+          - path: /v0
+            pathType: Prefix
+            backend:
+              service:
+                name: mcp-registry
+                port:
+                  number: 8080
+          - path: /.well-known/mcp-registry
+            pathType: Exact
+            backend:
+              service:
+                name: mcp-registry
+                port:
+                  number: 8080
+          - path: /skills/v1
+            pathType: Prefix
+            backend:
+              service:
+                name: skills-registry
+                port:
+                  number: 8080
+          - path: /.well-known/skills-registry
+            pathType: Exact
+            backend:
+              service:
+                name: skills-registry
+                port:
+                  number: 8080
+          - path: /storage
+            pathType: Prefix
+            backend:
+              service:
+                name: minio
+                port:
+                  number: 9000
+          # Catch-all last. portal-web's Next.js handles its own /api/portal
+          # rewrite to portal-api over the cluster network — that traffic
+          # doesn't need an ingress rule because it never leaves the pod.
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: portal-web
+                port:
+                  number: 3000

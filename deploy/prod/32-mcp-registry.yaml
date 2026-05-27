@@ -1,0 +1,96 @@
+# mcp-registry — spec-compliant MCP Registry v0.1 read API + JWT-gated
+# publish. Fronted by the ingress at /v0/ + /.well-known/mcp-registry.
+# Stateless; scales horizontally if needed but two replicas is overkill for
+# our load — kept at one to match the pattern of the other small services.
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mcp-registry
+  namespace: aihub
+spec:
+  selector:
+    app.kubernetes.io/name: mcp-registry
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  # Matches SERVICE_NAME in .gitlab-ci.yml — see 30-portal-api.yaml comment.
+  name: aihub-mcp-registry
+  namespace: aihub
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: mcp-registry
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: mcp-registry
+    spec:
+      containers:
+        # Container name matches SERVICE_NAME; see 30-portal-api.yaml comment.
+        - name: aihub-mcp-registry
+          image: harbor.ksherpay.com/aihub-mcp-registry:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8080
+              name: http
+          env:
+            - name: PORT
+              value: "8080"
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: aihub-secrets
+                  key: POSTGRES_PASSWORD
+            - name: DATABASE_URL
+              value: "postgres://aihub:$(POSTGRES_PASSWORD)@postgres:5432/ai_tools_hub?sslmode=disable"
+            - name: SESSION_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: aihub-secrets
+                  key: SESSION_SECRET
+            - name: LOG_LEVEL
+              valueFrom:
+                configMapKeyRef:
+                  name: aihub-config
+                  key: LOG_LEVEL
+            - name: CORS_ALLOW_ORIGINS
+              valueFrom:
+                configMapKeyRef:
+                  name: aihub-config
+                  key: CORS_ALLOW_ORIGINS
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            initialDelaySeconds: 15
+            periodSeconds: 15
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]

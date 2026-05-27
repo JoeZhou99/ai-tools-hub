@@ -1,0 +1,13 @@
+// Coordinate Go modules in the monorepo for `go build` based dev (Bazel handles
+// hermetic CI builds via the same go.mod files via gazelle). All paths are
+// modules — packages/go-common stays an unpublished local module.
+
+go 1.24
+
+use (
+	./cli/kai
+	./packages/go-common
+	./services/mcp-registry
+	./services/portal-api
+	./services/skills-registry
+)

@@ -1,0 +1,191 @@
+# =============================================================================
+# ai-tools-hub — GitLab CI
+#
+# Monorepo with four deployable services. The company build script
+# (`/ksher_data/build_shell/build_front.sh`) reads ONE Dockerfile at the
+# repo root, builds it, pushes the image, and rolls the deployment named
+# $SERVICE_NAME in k8s.
+#
+# Because we have four services to ship from one repo, each job copies the
+# matching `Dockerfile.<service>` to `./Dockerfile` *before* invoking the
+# script. `./Dockerfile` is git-ignored — it only exists for the lifetime
+# of one CI run.
+#
+# Branch → env mapping mirrors the team's standard (see the reference CI):
+#   dev               → dev env, on push to `dev` branch
+#   master            → test env, on push to `master`
+#   release/* hotfix/*→ uat / prod env, manual gate
+#
+# SERVICE_NAME values match the k8s Deployment names defined in
+# deploy/prod/30-portal-api.yaml etc., so the company script's
+# `kubectl set image deployment/$SERVICE_NAME ...` targets the right
+# resource without any extra mapping step.
+# =============================================================================
+
+stages:
+  - test
+  - package
+
+variables:
+  SERVICE_NAME:
+    description: "Service to build — matches the k8s Deployment name"
+    value: aihub-portal-api
+  ENV:
+    description: "Target environment (dev / test / uat)"
+    value: dev
+
+# ---------------------------------------------------------------------------
+# Reusable script anchor. Every job does the same three lines: stage the
+# right Dockerfile, hand off to the company script, and (optional) clean
+# up so the runner doesn't carry the artefact into the next job on a
+# shared executor.
+# ---------------------------------------------------------------------------
+
+.package-script: &package-script
+  - cp "Dockerfile.${SERVICE_SUFFIX}" Dockerfile
+  - bash /ksher_data/build_shell/build_front.sh
+  - rm -f Dockerfile
+
+# ---------------------------------------------------------------------------
+# portal-api (Go BFF)
+# ---------------------------------------------------------------------------
+
+package-portal-api-dev:
+  stage: package
+  variables:
+    SERVICE_NAME: aihub-portal-api
+    SERVICE_SUFFIX: portal-api
+    ENV: dev
+  script: *package-script
+  only:
+    - dev
+
+package-portal-api-test:
+  stage: package
+  variables:
+    SERVICE_NAME: aihub-portal-api
+    SERVICE_SUFFIX: portal-api
+    ENV: test
+  script: *package-script
+  only:
+    - master
+
+package-portal-api-uat:
+  stage: package
+  variables:
+    SERVICE_NAME: aihub-portal-api
+    SERVICE_SUFFIX: portal-api
+    ENV: uat
+  script: *package-script
+  when: manual
+  only:
+    - /^release\/.*/
+    - /^hotfix\/.*/
+
+# ---------------------------------------------------------------------------
+# portal-web (Next.js)
+# ---------------------------------------------------------------------------
+
+package-portal-web-dev:
+  stage: package
+  variables:
+    SERVICE_NAME: aihub-portal-web
+    SERVICE_SUFFIX: portal-web
+    ENV: dev
+  script: *package-script
+  only:
+    - dev
+
+package-portal-web-test:
+  stage: package
+  variables:
+    SERVICE_NAME: aihub-portal-web
+    SERVICE_SUFFIX: portal-web
+    ENV: test
+  script: *package-script
+  only:
+    - master
+
+package-portal-web-uat:
+  stage: package
+  variables:
+    SERVICE_NAME: aihub-portal-web
+    SERVICE_SUFFIX: portal-web
+    ENV: uat
+  script: *package-script
+  when: manual
+  only:
+    - /^release\/.*/
+    - /^hotfix\/.*/
+
+# ---------------------------------------------------------------------------
+# mcp-registry (Go, MCP Registry v0.1 spec)
+# ---------------------------------------------------------------------------
+
+package-mcp-registry-dev:
+  stage: package
+  variables:
+    SERVICE_NAME: aihub-mcp-registry
+    SERVICE_SUFFIX: mcp-registry
+    ENV: dev
+  script: *package-script
+  only:
+    - dev
+
+package-mcp-registry-test:
+  stage: package
+  variables:
+    SERVICE_NAME: aihub-mcp-registry
+    SERVICE_SUFFIX: mcp-registry
+    ENV: test
+  script: *package-script
+  only:
+    - master
+
+package-mcp-registry-uat:
+  stage: package
+  variables:
+    SERVICE_NAME: aihub-mcp-registry
+    SERVICE_SUFFIX: mcp-registry
+    ENV: uat
+  script: *package-script
+  when: manual
+  only:
+    - /^release\/.*/
+    - /^hotfix\/.*/
+
+# ---------------------------------------------------------------------------
+# skills-registry (Go, Agent Skills compat)
+# ---------------------------------------------------------------------------
+
+package-skills-registry-dev:
+  stage: package
+  variables:
+    SERVICE_NAME: aihub-skills-registry
+    SERVICE_SUFFIX: skills-registry
+    ENV: dev
+  script: *package-script
+  only:
+    - dev
+
+package-skills-registry-test:
+  stage: package
+  variables:
+    SERVICE_NAME: aihub-skills-registry
+    SERVICE_SUFFIX: skills-registry
+    ENV: test
+  script: *package-script
+  only:
+    - master
+
+package-skills-registry-uat:
+  stage: package
+  variables:
+    SERVICE_NAME: aihub-skills-registry
+    SERVICE_SUFFIX: skills-registry
+    ENV: uat
+  script: *package-script
+  when: manual
+  only:
+    - /^release\/.*/
+    - /^hotfix\/.*/

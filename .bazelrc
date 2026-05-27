@@ -1,0 +1,29 @@
+# ai-tools-hub - Bazel build configuration.
+#
+# 骨架阶段保持最小可用配置；M1 启用规则后会按需扩展（远程缓存、远程执行、
+# remote_download_minimal 等）。
+
+# --- Bzlmod -------------------------------------------------------------------
+common --enable_bzlmod
+common --registry=https://bcr.bazel.build/
+
+# --- Build --------------------------------------------------------------------
+build --disk_cache=~/.cache/bazel-disk
+build --noexperimental_check_external_repository_files
+build --incompatible_strict_action_env
+build --verbose_failures
+
+# --- Test ---------------------------------------------------------------------
+test --test_output=errors
+
+# --- Platform-specific overrides ---------------------------------------------
+# build:linux ...
+# build:macos ...
+# build:ci    --config=remote-cache
+
+# --- Remote cache placeholder (M1) -------------------------------------------
+# build:remote-cache --remote_cache=grpcs://bazel-cache.internal:443
+# build:remote-cache --remote_upload_local_results=true
+
+# --- Local user overrides (gitignored) ---------------------------------------
+try-import %workspace%/.bazelrc.user

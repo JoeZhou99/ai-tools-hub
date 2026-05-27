@@ -1,0 +1,23 @@
+load("@rules_go//go:def.bzl", "go_binary", "go_library")
+
+go_library(
+    name = "portal-api_lib",
+    srcs = ["main.go"],
+    importpath = "github.com/org/ai-tools-hub/services/portal-api/cmd/portal-api",
+    visibility = ["//visibility:private"],
+    deps = [
+        "//packages/go-common/logging",
+        "//packages/go-common/objstore",
+        "//packages/go-common/version",
+        "//services/portal-api/internal/api",
+        "//services/portal-api/internal/auth",
+        "//services/portal-api/internal/feishu",
+        "//services/portal-api/internal/store",
+    ],
+)
+
+go_binary(
+    name = "portal-api",
+    embed = [":portal-api_lib"],
+    visibility = ["//visibility:public"],
+)

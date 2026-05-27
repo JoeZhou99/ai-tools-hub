@@ -1,0 +1,29 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "ide",
+    srcs = [
+        "claude.go",
+        "codex.go",
+        "codex_version.go",
+        "cursor.go",
+        "gitroot.go",
+        "ide.go",
+        "lstat.go",
+    ],
+    importpath = "github.com/org/ai-tools-hub/cli/kai/internal/ide",
+    visibility = ["//cli/kai:__subpackages__"],
+    deps = [
+        "//cli/kai/internal/merge",
+        "@com_github_pelletier_go_toml_v2//:go-toml",
+    ],
+)
+
+go_test(
+    name = "ide_test",
+    srcs = [
+        "codex_test.go",
+        "ide_test.go",
+    ],
+    embed = [":ide"],
+)

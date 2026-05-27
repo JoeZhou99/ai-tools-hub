@@ -1,0 +1,99 @@
+# Postgres 16 as a single-replica StatefulSet with a PVC. Single replica is
+# the right starting point — portal-api / mcp-registry / skills-registry
+# share this DB but the write load is tiny (publish events, install logs).
+# When we outgrow this, the path is either:
+#   - migrate to RDS / managed Postgres (just change DATABASE_URL in the
+#     ConfigMap, drop this file). Persisted data stays on the cloud side.
+#   - or switch to a Postgres operator (CloudNativePG, Zalando) that
+#     handles HA + backups. The PVC reservation here gives the DBA time
+#     to migrate without an outage.
+#
+# Backups are NOT configured here. Before going live, schedule a CronJob
+# that runs pg_dump → object storage (S3/OSS) at least nightly.
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  namespace: aihub
+spec:
+  # Headless so StatefulSet pods get stable DNS (postgres-0.postgres.aihub).
+  clusterIP: None
+  selector:
+    app.kubernetes.io/name: postgres
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: 5432
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+  namespace: aihub
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: postgres
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: postgres
+    spec:
+      securityContext:
+        # Match the postgres user inside the image. fsGroup makes the PVC
+        # writable by the container without an init container.
+        fsGroup: 999
+      containers:
+        - name: postgres
+          image: postgres:16-alpine
+          ports:
+            - containerPort: 5432
+              name: postgres
+          env:
+            - name: POSTGRES_DB
+              value: ai_tools_hub
+            - name: POSTGRES_USER
+              value: aihub
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: aihub-secrets
+                  key: POSTGRES_PASSWORD
+            # PGDATA in a subdirectory of the mount so the volume root can
+            # be ext4-managed (lost+found etc.) without confusing initdb.
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          volumeMounts:
+            - name: pgdata
+              mountPath: /var/lib/postgresql/data
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "aihub", "-d", "ai_tools_hub"]
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["pg_isready", "-U", "aihub", "-d", "ai_tools_hub"]
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 1Gi
+  volumeClaimTemplates:
+    - metadata:
+        name: pgdata
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        # Pick a SC that maps to durable storage in your cluster. Common
+        # values: gp3, premium-rwo, csi-rbd-sc. Leave empty to use the
+        # cluster default storage class.
+        # storageClassName: gp3
+        resources:
+          requests:
+            storage: 20Gi

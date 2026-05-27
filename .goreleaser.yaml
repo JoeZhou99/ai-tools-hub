@@ -1,0 +1,81 @@
+# GoReleaser config for the kai CLI.
+#
+# Local manual release flow:
+#   export COS_SECRET_ID=...
+#   export COS_SECRET_KEY=...
+#   ./cli/kai/scripts/release.sh v0.3.1
+#
+# release.sh wraps `goreleaser release --clean` and handles tagging plus the
+# VERSION pointer + install.sh upload that goreleaser doesn't own.
+
+version: 2
+
+project_name: kai
+
+builds:
+  - id: kai
+    dir: cli/kai
+    main: ./cmd/kai
+    binary: kai
+    env:
+      - CGO_ENABLED=0
+    goos: [darwin, linux]
+    goarch: [amd64, arm64]
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w
+      - -X github.com/org/ai-tools-hub/cli/kai/internal/cli.Version={{.Version}}
+      - -X github.com/org/ai-tools-hub/cli/kai/internal/cli.Commit={{.ShortCommit}}
+      - -X github.com/org/ai-tools-hub/cli/kai/internal/cli.BuildDate={{.Date}}
+
+archives:
+  - id: kai
+    formats: [tar.gz]
+    name_template: "kai_{{ .Os }}_{{ .Arch }}"
+    files:
+      - src: cli/kai/README.md
+        dst: README.md
+      - src: LICENSE*
+        dst: .
+
+checksum:
+  name_template: "checksums.txt"
+  algorithm: sha256
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-snapshot"
+
+changelog:
+  use: git
+  sort: asc
+  filters:
+    exclude:
+      - "^docs:"
+      - "^chore:"
+      - "^test:"
+      - "^ci:"
+
+# COS speaks S3. Two blob targets: the immutable versioned dir and the mutable
+# "latest" pointer. Credentials come from AWS_ACCESS_KEY_ID/AWS_SECRET_ACCESS_KEY
+# in the environment (release.sh maps COS_SECRET_ID/KEY into those).
+#
+# If virtual-hosted requests ever fail on your network, flip
+# s3_force_path_style: true on both entries.
+blobs:
+  - provider: s3
+    bucket: frontend-test-1253263065
+    region: ap-guangzhou
+    endpoint: https://cos.ap-guangzhou.myqcloud.com
+    s3_force_path_style: false
+    directory: "tools/kai/{{ .Tag }}"
+  - provider: s3
+    bucket: frontend-test-1253263065
+    region: ap-guangzhou
+    endpoint: https://cos.ap-guangzhou.myqcloud.com
+    s3_force_path_style: false
+    directory: "tools/kai/latest"
+
+# Internal-only distribution: don't try to publish a GitHub/GitLab release.
+release:
+  disable: true

@@ -1,0 +1,9 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "skill",
+    srcs = ["skill.go"],
+    importpath = "github.com/org/ai-tools-hub/cli/kai/internal/skill",
+    visibility = ["//cli/kai:__subpackages__"],
+    deps = ["//cli/kai/internal/client"],
+)

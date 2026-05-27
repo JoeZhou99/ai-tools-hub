@@ -1,0 +1,29 @@
+{
+  "name": "@ai-tools-hub/portal-web",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Browser-facing portal for searching, publishing, and managing MCPs and Skills.",
+  "scripts": {
+    "dev": "next dev -p 3000",
+    "build": "next build",
+    "start": "next start -p 3000",
+    "lint": "biome ci ..",
+    "lint:fix": "biome check --write ..",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "next": "15.5.15",
+    "react": "19.0.0",
+    "react-dom": "19.0.0"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "1.9.4",
+    "@tailwindcss/postcss": "4.2.4",
+    "@types/node": "22.9.0",
+    "@types/react": "19.0.0",
+    "@types/react-dom": "19.0.0",
+    "postcss": "8.4.49",
+    "tailwindcss": "4.2.4",
+    "typescript": "5.7.2"
+  }
+}

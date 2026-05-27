@@ -1,0 +1,36 @@
+# CODEOWNERS for ai-tools-hub
+#
+# 语法见 https://docs.github.com/en/repositories/managing-your-repositories-settings-and-features/customizing-your-repository/about-code-owners
+# 一行 = 一个 glob，最后匹配优先。请在 M1 阶段把占位的 @org/<team> 替换成真实的 SSO 组别。
+
+# --- Default reviewers --------------------------------------------------------
+*                                       @org/ai-platform
+
+# --- Architecture & decisions -------------------------------------------------
+/docs/architecture/                     @org/ai-platform @org/staff-engineers
+/docs/adr/                              @org/ai-platform @org/staff-engineers
+
+# --- Services -----------------------------------------------------------------
+/services/portal-api/                   @org/ai-platform-backend
+/services/portal-web/                   @org/ai-platform-frontend
+/services/mcp-registry/                 @org/ai-platform-backend
+/services/skills-registry/              @org/ai-platform-backend
+/services/publish-pipeline/             @org/ai-platform-platform
+
+# --- CLI ----------------------------------------------------------------------
+/cli/kai/                           @org/ai-platform-backend @org/devex
+
+# --- Shared packages ----------------------------------------------------------
+/packages/proto/                        @org/ai-platform @org/api-council
+/packages/go-common/                    @org/ai-platform-backend
+/packages/ts-common/                    @org/ai-platform-frontend
+
+# --- Infrastructure -----------------------------------------------------------
+/deploy/                                @org/sre @org/ai-platform-platform
+/.github/                               @org/devex
+/.bazelrc                               @org/ai-platform-platform
+/MODULE.bazel                           @org/ai-platform-platform
+
+# --- Security-sensitive paths -------------------------------------------------
+/services/publish-pipeline/scanners/    @org/security
+/deploy/terraform/                      @org/sre @org/security
